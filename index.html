@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Class Manager</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Pretendard:wght@400;600;700&display=swap');
+        body { font-family: 'Pretendard', sans-serif; background-color: #f3f4f6; }
+        .timetable-cell { min-height: 60px; border: 1px solid #e5e7eb; padding: 8px; text-align: center; background: white; }
+        .timetable-header { background-color: #f9fafb; font-weight: 700; color: #374151; }
+        .sidebar-active { background-color: #eff6ff; color: #2563eb; border-right: 4px solid #2563eb; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col md:flex-row">
+
+    <!-- Login Overlay -->
+    <div id="loginOverlay" class="fixed inset-0 bg-slate-900 flex items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-8">
+            <h1 class="text-3xl font-bold text-center text-blue-600 mb-6">Class Manager</h1>
+            <div class="flex border-b mb-6">
+                <button onclick="setRole('student')" id="btn-student" class="flex-1 py-2 font-bold text-blue-600 border-b-2 border-blue-600">학생</button>
+                <button onclick="setRole('teacher')" id="btn-teacher" class="flex-1 py-2 font-bold text-gray-400">선생님</button>
+                <button onclick="setRole('admin')" id="btn-admin" class="flex-1 py-2 font-bold text-gray-400">관리자</button>
+            </div>
+            <form id="loginForm" class="space-y-4">
+                <div id="classInputGroup">
+                    <label class="block text-sm font-medium text-gray-700">학급 선택</label>
+                    <select id="loginClass" class="w-full mt-1 border rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500"></select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">이름 / 아이디</label>
+                    <input type="text" id="loginId" required class="w-full mt-1 border rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">비밀번호</label>
+                    <input type="password" id="loginPw" required class="w-full mt-1 border rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <button type="submit" class="w-full bg-blue-600 text-white py-3 rounded-lg font-bold hover:bg-blue-700 transition">로그인</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Sidebar -->
+    <aside id="sidebar" class="hidden w-full md:w-64 bg-white border-r flex-col">
+        <div class="p-6 border-b text-center">
+            <h2 class="text-xl font-bold text-blue-600 italic">Smart Class</h2>
+            <p id="userDisplay" class="text-xs text-gray-500 mt-1 font-semibold"></p>
+        </div>
+        <nav class="flex-1 py-4">
+            <button onclick="navTo('notice')" class="nav-item w-full flex items-center px-6 py-3 text-gray-600 hover:bg-gray-50"><i class="fas fa-bullhorn mr-3"></i>공지사항</button>
+            <button onclick="navTo('timetable')" class="nav-item w-full flex items-center px-6 py-3 text-gray-600 hover:bg-gray-50"><i class="fas fa-calendar-alt mr-3"></i>시간표 & 급식</button>
+            <button onclick="navTo('cleaning')" class="nav-item w-full flex items-center px-6 py-3 text-gray-600 hover:bg-gray-50"><i class="fas fa-broom mr-3"></i>청소 당번</button>
+            
+            <div id="teacherMenu" class="hidden">
+                <p class="px-6 mt-6 mb-2 text-[10px] font-bold text-gray-400 uppercase tracking-widest">Teacher Tools</p>
+                <button onclick="navTo('manage_students')" class="nav-item w-full flex items-center px-6 py-3 text-gray-600 hover:bg-gray-50"><i class="fas fa-users-cog mr-3"></i>학생 및 권한 관리</button>
+            </div>
+            
+            <div id="adminMenu" class="hidden">
+                <p class="px-6 mt-6 mb-2 text-[10px] font-bold text-gray-400 uppercase tracking-widest">Admin Tools</p>
+                <button onclick="navTo('manage_classes')" class="nav-item w-full flex items-center px-6 py-3 text-gray-600 hover:bg-gray-50"><i class="fas fa-school mr-3"></i>학급 및 교사 설정</button>
+            </div>
+        </nav>
+        <div class="p-4 border-t">
+            <button onclick="logout()" class="w-full flex items-center justify-center p-2 text-red-500 font-bold hover:bg-red-50 rounded-lg transition"><i class="fas fa-sign-out-alt mr-2"></i>로그아웃</button>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main id="mainContent" class="hidden flex-1 p-4 md:p-10 overflow-y-auto">
+        <header class="flex justify-between items-center mb-8">
+            <h2 id="pageTitle" class="text-3xl font-extrabold text-gray-800">대시보드</h2>
+            <div id="actionArea"></div>
+        </header>
+        <div id="pageContainer"></div>
+    </main>
+
+    <!-- Modal -->
+    <div id="modal" class="fixed inset-0 bg-black bg-opacity-50 hidden z-[60] flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-xl w-full max-w-lg overflow-hidden">
+            <div class="p-4 border-b flex justify-between items-center">
+                <h3 id="modalTitle" class="font-bold text-lg">상세 정보</h3>
+                <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600"><i class="fas fa-times"></i></button>
+            </div>
+            <div id="modalBody" class="p-6"></div>
+        </div>
+    </div>
+
+    <script>
+        // Data Structure
+        const DB_KEY = 'SMART_CLASS_DB_V3';
+        let db = JSON.parse(localStorage.getItem(DB_KEY)) || {
+            classes: [], teachers: [], students: [], 
+            timetables: {}, // { classKey: { dayIndex: [subjects] } }
+            meals: {},      // { classKey: string }
+            superAdmin: { id: 'kakwoie103', pw: 'kakwoie103' }
+        };
+
+        function saveDB() { localStorage.setItem(DB_KEY, JSON.stringify(db)); }
+
+        let currentRole = 'student';
+        let currentUser = null;
+        let activePage = 'notice';
+
+        function setRole(role) {
+            currentRole = role;
+            ['student', 'teacher', 'admin'].forEach(r => {
+                const btn = document.getElementById(`btn-${r}`);
+                if(r === role) {
+                    btn.classList.add('text-blue-600', 'border-blue-600');
+                    btn.classList.remove('text-gray-400');
+                } else {
+                    btn.classList.remove('text-blue-600', 'border-blue-600');
+                    btn.classList.add('text-gray-400');
+                }
+            });
+            document.getElementById('classInputGroup').style.display = role === 'admin' ? 'none' : 'block';
+            renderClassSelect();
+        }
+
+        function renderClassSelect() {
+            const select = document.getElementById('loginClass');
+            select.innerHTML = db.classes.map(c => `<option value="${c.grade}-${c.classNum}">${c.grade}학년 ${c.classNum}반</option>`).join('') || '<option value="">등록된 학급 없음</option>';
+        }
+
+        // Auth
+        document.getElementById('loginForm').onsubmit = (e) => {
+            e.preventDefault();
+            const id = document.getElementById('loginId').value;
+            const pw = document.getElementById('loginPw').value;
+            const classKey = document.getElementById('loginClass').value;
+
+            if(currentRole === 'admin') {
+                if(id === db.superAdmin.id && pw === db.superAdmin.pw) currentUser = { role: 'admin', name: '최고 관리자' };
+            } else if(currentRole === 'teacher') {
+                const teacher = db.teachers.find(t => t.id === id && t.pw === pw && `${t.grade}-${t.classNum}` === classKey);
+                if(teacher) currentUser = { ...teacher, role: 'teacher' };
+            } else {
+                const student = db.students.find(s => s.name === id && s.pw === pw && `${s.grade}-${s.classNum}` === classKey);
+                if(student) currentUser = { ...student, role: 'student' };
+            }
+
+            if(currentUser) {
+                document.getElementById('loginOverlay').classList.add('hidden');
+                document.getElementById('sidebar').classList.remove('hidden');
+                document.getElementById('sidebar').classList.add('flex');
+                document.getElementById('mainContent').classList.remove('hidden');
+                
+                const label = currentUser.role === 'admin' ? '관리자' : (currentUser.role === 'teacher' ? '선생님' : '학생');
+                document.getElementById('userDisplay').innerText = `${currentUser.name} ${label}`;
+                
+                if(currentUser.role === 'admin') document.getElementById('adminMenu').classList.remove('hidden');
+                if(currentUser.role === 'teacher') document.getElementById('teacherMenu').classList.remove('hidden');
+                
+                navTo('notice');
+            } else {
+                alert('로그인 정보가 정확하지 않습니다.');
+            }
+        };
+
+        function logout() { location.reload(); }
+
+        // Navigation
+        function navTo(page) {
+            activePage = page;
+            const container = document.getElementById('pageContainer');
+            const title = document.getElementById('pageTitle');
+            const actionArea = document.getElementById('actionArea');
+            
+            document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('sidebar-active'));
+            actionArea.innerHTML = '';
+
+            switch(page) {
+                case 'notice':
+                    title.innerText = '공지사항';
+                    renderNotice(container);
+                    break;
+                case 'timetable':
+                    title.innerText = '시간표 & 급식';
+                    renderTimetableAndMeal(container);
+                    break;
+                case 'manage_students':
+                    title.innerText = '학생 및 권한 관리';
+                    renderStudentManagement(container);
+                    break;
+                case 'manage_classes':
+                    title.innerText = '학급 및 교사 설정';
+                    renderClassManagement(container);
+                    break;
+            }
+        }
+
+        // --- View: Timetable & Meal ---
+        function renderTimetableAndMeal(container) {
+            const classKey = currentUser.role === 'admin' ? '1-1' : `${currentUser.grade}-${currentUser.classNum}`;
+            const timetable = db.timetables[classKey] || {};
+            const meal = db.meals[classKey] || "오늘의 급식 정보가 없습니다.";
+            
+            // Check Permissions
+            const canEditMeal = (currentUser.role === 'teacher' || currentUser.role === 'admin' || (currentUser.role === 'student' && currentUser.permissions?.includes('meal')));
+            const canEditTimetable = (currentUser.role === 'teacher' || currentUser.role === 'admin' || (currentUser.role === 'student' && currentUser.permissions?.includes('timetable')));
+
+            container.innerHTML = `
+                <div class="grid grid-cols-1 lg:grid-cols-4 gap-8">
+                    <!-- Timetable -->
+                    <div class="lg:col-span-3 bg-white p-6 rounded-2xl shadow-sm">
+                        <div class="flex justify-between items-center mb-6">
+                            <h3 class="text-xl font-bold"><i class="fas fa-clock mr-2 text-blue-500"></i>주간 시간표</h3>
+                            ${canEditTimetable ? `<button onclick="openTimetableEditor('${classKey}')" class="text-sm font-bold text-blue-600 bg-blue-50 px-3 py-1 rounded hover:bg-blue-100">시간표 수정</button>` : ''}
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full border-collapse">
+                                <thead>
+                                    <tr>
+                                        <th class="timetable-cell timetable-header w-12"></th>
+                                        ${['월', '화', '수', '목', '금'].map(d => `<th class="timetable-cell timetable-header">${d}</th>`).join('')}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${[1, 2, 3, 4, 5, 6, 7].map(period => `
+                                        <tr>
+                                            <td class="timetable-cell font-bold bg-gray-50 text-xs">${period}</td>
+                                            ${[0, 1, 2, 3, 4].map(day => {
+                                                const subject = (timetable[day] && timetable[day][period-1]) ? timetable[day][period-1] : '-';
+                                                return `<td class="timetable-cell text-sm">${subject}</td>`;
+                                            }).join('')}
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Meal -->
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border-t-4 border-orange-400">
+                        <div class="flex justify-between items-center mb-6">
+                            <h3 class="text-xl font-bold text-gray-800"><i class="fas fa-utensils mr-2 text-orange-500"></i>오늘의 급식</h3>
+                            ${canEditMeal ? `<button onclick="openMealEditor('${classKey}')" class="text-sm font-bold text-orange-600 bg-orange-50 px-3 py-1 rounded hover:bg-orange-100">편집</button>` : ''}
+                        </div>
+                        <div class="bg-orange-50 p-6 rounded-xl min-h-[250px] whitespace-pre-wrap leading-relaxed font-bold text-orange-900 border border-orange-100">
+                            ${meal}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function openMealEditor(classKey) {
+            const currentMeal = db.meals[classKey] || "";
+            showModal('급식 정보 업데이트', `
+                <div class="space-y-4">
+                    <p class="text-sm text-gray-500 font-medium">급식 메뉴를 줄바꿈하여 입력하세요.</p>
+                    <textarea id="mealInput" class="w-full h-48 border rounded-xl p-4 outline-none focus:ring-2 focus:ring-orange-400 font-bold" placeholder="예: 잡곡밥\\n된장국\\n제육볶음\\n배추김치">${currentMeal}</textarea>
+                    <div class="flex gap-2">
+                        <button onclick="closeModal()" class="flex-1 py-3 bg-gray-100 rounded-lg font-bold">취소</button>
+                        <button onclick="saveMeal('${classKey}')" class="flex-1 py-3 bg-orange-500 text-white rounded-lg font-bold">저장하기</button>
+                    </div>
+                </div>
+            `);
+        }
+
+        function saveMeal(classKey) {
+            const val = document.getElementById('mealInput').value;
+            db.meals[classKey] = val;
+            saveDB();
+            closeModal();
+            navTo('timetable');
+        }
+
+        function openTimetableEditor(classKey) {
+            const tt = db.timetables[classKey] || {};
+            const days = ['월', '화', '수', '목', '금'];
+            
+            let html = `<div class="space-y-6 max-h-[60vh] overflow-y-auto pr-2">`;
+            days.forEach((day, dIdx) => {
+                html += `<div class="p-3 bg-gray-50 rounded-lg">
+                    <h4 class="font-bold text-blue-600 mb-2">${day}요일</h4>
+                    <div class="grid grid-cols-4 gap-2">`;
+                for(let p = 0; p < 7; p++) {
+                    const val = (tt[dIdx] && tt[dIdx][p]) ? tt[dIdx][p] : '';
+                    html += `<div>
+                        <span class="text-[10px] text-gray-400">${p+1}교시</span>
+                        <input type="text" data-day="${dIdx}" data-period="${p}" value="${val}" class="tt-input w-full border rounded p-1 text-xs outline-none focus:ring-1 focus:ring-blue-400">
+                    </div>`;
+                }
+                html += `</div></div>`;
+            });
+            html += `</div>
+            <div class="flex gap-2 mt-6">
+                <button onclick="closeModal()" class="flex-1 py-3 bg-gray-100 rounded-lg font-bold">취소</button>
+                <button onclick="saveTimetable('${classKey}')" class="flex-1 py-3 bg-blue-600 text-white rounded-lg font-bold">변경사항 저장</button>
+            </div>`;
+            
+            showModal('주간 시간표 편집', html);
+        }
+
+        function saveTimetable(classKey) {
+            const inputs = document.querySelectorAll('.tt-input');
+            const newTT = {};
+            inputs.forEach(input => {
+                const d = input.dataset.day;
+                const p = input.dataset.period;
+                if(!newTT[d]) newTT[d] = [];
+                newTT[d][p] = input.value;
+            });
+            db.timetables[classKey] = newTT;
+            saveDB();
+            closeModal();
+            navTo('timetable');
+        }
+
+        // --- View: Student Management (Teacher Only) ---
+        function renderStudentManagement(container) {
+            const grade = currentUser.grade;
+            const classNum = currentUser.classNum;
+            const myStudents = db.students.filter(s => s.grade === grade && s.classNum === classNum);
+
+            container.innerHTML = `
+                <div class="bg-white p-6 rounded-2xl shadow-sm mb-8 border border-blue-50">
+                    <h3 class="font-bold mb-4">신규 학생 등록</h3>
+                    <div class="flex flex-col md:flex-row gap-3">
+                        <input id="newStdName" placeholder="학생 이름" class="flex-1 border rounded-lg p-2.5">
+                        <input id="newStdNo" placeholder="학번 (비밀번호)" class="flex-1 border rounded-lg p-2.5">
+                        <button onclick="addStudent()" class="bg-blue-600 text-white px-8 py-2.5 rounded-lg font-bold">등록</button>
+                    </div>
+                </div>
+                <div class="bg-white rounded-2xl shadow-sm overflow-hidden border">
+                    <table class="w-full text-sm">
+                        <thead class="bg-gray-50 border-b">
+                            <tr>
+                                <th class="p-4 text-left">이름</th>
+                                <th class="p-4 text-left">학번(PW)</th>
+                                <th class="p-4 text-left">학생 권한 관리</th>
+                                <th class="p-4 text-center">작업</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${myStudents.map(s => `
+                                <tr class="border-b last:border-0 hover:bg-gray-50">
+                                    <td class="p-4 font-bold text-gray-800">${s.name}</td>
+                                    <td class="p-4 text-gray-500 font-mono">${s.pw}</td>
+                                    <td class="p-4">
+                                        <div class="flex gap-4">
+                                            <label class="flex items-center text-xs font-bold text-gray-600 cursor-pointer">
+                                                <input type="checkbox" class="mr-1.5 w-4 h-4 rounded" ${s.permissions?.includes('meal') ? 'checked' : ''} onchange="togglePerm('${s.name}', 'meal')"> 급식 수정
+                                            </label>
+                                            <label class="flex items-center text-xs font-bold text-gray-600 cursor-pointer">
+                                                <input type="checkbox" class="mr-1.5 w-4 h-4 rounded" ${s.permissions?.includes('timetable') ? 'checked' : ''} onchange="togglePerm('${s.name}', 'timetable')"> 시간표 수정
+                                            </label>
+                                            <label class="flex items-center text-xs font-bold text-gray-600 cursor-pointer">
+                                                <input type="checkbox" class="mr-1.5 w-4 h-4 rounded" ${s.permissions?.includes('notice') ? 'checked' : ''} onchange="togglePerm('${s.name}', 'notice')"> 공지 작성
+                                            </label>
+                                        </div>
+                                    </td>
+                                    <td class="p-4 text-center">
+                                        <button onclick="deleteStudent('${s.name}')" class="text-red-400 hover:text-red-600"><i class="fas fa-user-minus"></i></button>
+                                    </td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        function addStudent() {
+            const name = document.getElementById('newStdName').value;
+            const pw = document.getElementById('newStdNo').value;
+            if(!name || !pw) return;
+            db.students.push({ name, pw, grade: currentUser.grade, classNum: currentUser.classNum, permissions: [] });
+            saveDB();
+            navTo('manage_students');
+        }
+
+        function togglePerm(name, permType) {
+            const std = db.students.find(s => s.name === name && s.grade === currentUser.grade && s.classNum === currentUser.classNum);
+            if(std) {
+                if(!std.permissions) std.permissions = [];
+                if(std.permissions.includes(permType)) {
+                    std.permissions = std.permissions.filter(p => p !== permType);
+                } else {
+                    std.permissions.push(permType);
+                }
+                saveDB();
+            }
+        }
+
+        function deleteStudent(name) {
+            if(!confirm('정말 삭제하시겠습니까?')) return;
+            db.students = db.students.filter(s => !(s.name === name && s.grade === currentUser.grade && s.classNum === currentUser.classNum));
+            saveDB();
+            navTo('manage_students');
+        }
+
+        // --- Other Views ---
+        function renderNotice(container) {
+            container.innerHTML = `<div class="bg-white p-12 rounded-3xl shadow-sm text-center text-gray-400 font-medium">준비 중인 서비스입니다.</div>`;
+        }
+
+        function renderClassManagement(container) {
+            container.innerHTML = `
+                <div class="bg-white p-6 rounded-2xl shadow-sm mb-6">
+                    <h3 class="font-bold mb-4">학급 및 교사 생성</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-5 gap-3">
+                        <input id="cGrade" type="number" placeholder="학년" class="border rounded p-2">
+                        <input id="cNum" type="number" placeholder="반" class="border rounded p-2">
+                        <input id="tName" placeholder="교사 성함" class="border rounded p-2">
+                        <input id="tId" placeholder="교사 ID" class="border rounded p-2">
+                        <input id="tPw" type="password" placeholder="PW" class="border rounded p-2">
+                        <button onclick="createClass()" class="md:col-span-5 bg-blue-600 text-white p-3 rounded-lg font-bold">생성하기</button>
+                    </div>
+                </div>
+                <div class="space-y-3">
+                    ${db.classes.map(c => `
+                        <div class="bg-white p-4 rounded-xl shadow-sm flex justify-between items-center border-l-4 border-blue-500">
+                            <div>
+                                <span class="font-bold text-lg">${c.grade}학년 ${c.classNum}반</span>
+                                <span class="ml-4 text-sm text-gray-500">담당: ${db.teachers.find(t=>t.grade==c.grade&&t.classNum==c.classNum)?.name || '없음'}</span>
+                            </div>
+                            <button onclick="deleteClass(${c.grade}, ${c.classNum})" class="text-red-400"><i class="fas fa-trash"></i></button>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        function createClass() {
+            const grade = parseInt(document.getElementById('cGrade').value);
+            const classNum = parseInt(document.getElementById('cNum').value);
+            const name = document.getElementById('tName').value;
+            const id = document.getElementById('tId').value;
+            const pw = document.getElementById('tPw').value;
+            
+            if(!grade || !classNum || !name || !id || !pw) return;
+            db.classes.push({ grade, classNum });
+            db.teachers.push({ id, pw, name, grade, classNum });
+            saveDB();
+            navTo('manage_classes');
+        }
+
+        function deleteClass(g, c) {
+            db.classes = db.classes.filter(cl => !(cl.grade==g && cl.classNum==c));
+            db.teachers = db.teachers.filter(t => !(t.grade==g && t.classNum==c));
+            saveDB();
+            navTo('manage_classes');
+        }
+
+        // Utils
+        function showModal(title, bodyHtml) {
+            document.getElementById('modalTitle').innerText = title;
+            document.getElementById('modalBody').innerHTML = bodyHtml;
+            document.getElementById('modal').classList.remove('hidden');
+        }
+        function closeModal() { document.getElementById('modal').classList.add('hidden'); }
+
+        // Init
+        setRole('student');
+    </script>
+</body>
+</html>
